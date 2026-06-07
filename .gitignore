@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# IDE
+.vscode/
+.idea/
+
+# Project temp
+uploads/
+output/
+jobs/
+*.tmp.mp4
+
+# OS
+Thumbs.db
+.DS_Store

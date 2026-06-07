@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Video2Chinese — 视频转中文配音</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@300;400;500;700&display=swap');
+
+:root {
+  --bg: #0a0b0e;
+  --surface: #111318;
+  --surface2: #181b24;
+  --border: #2a2e3a;
+  --border-active: #00f0c0;
+  --text: #d4d6de;
+  --text-dim: #6b7084;
+  --accent: #00f0c0;
+  --accent2: #f0c000;
+  --danger: #f05060;
+  --glow: 0 0 20px rgba(0,240,192,0.15);
+  --font-mono: 'JetBrains Mono', monospace;
+  --font-cn: 'Noto Sans SC', sans-serif;
+  --radius: 8px;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: var(--font-cn);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-image:
+    linear-gradient(rgba(0,240,192,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,240,192,0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* Scan line overlay */
+body::after {
+  content: '';
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: repeating-linear-gradient(
+    0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* Header */
+header {
+  padding: 24px 40px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+header h1 {
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+header h1 span {
+  color: var(--accent2);
+}
+
+header .badge {
+  font-size: 11px;
+  padding: 3px 10px;
+  border: 1px solid var(--border-active);
+  color: var(--accent);
+  border-radius: 20px;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+/* Main layout */
+main {
+  flex: 1;
+  max-width: 960px;
+  margin: 0 auto;
+  width: 100%;
+  padding: 40px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+/* Cards */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 28px;
+}
+
+.card-title {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: var(--text-dim);
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.card-title .num {
+  width: 24px; height: 24px;
+  border: 1px solid var(--border-active);
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--accent);
+}
+
+/* Upload zones */
+.upload-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.drop-zone {
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 36px 20px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  position: relative;
+}
+
+.drop-zone:hover, .drop-zone.dragover {
+  border-color: var(--border-active);
+  background: rgba(0,240,192,0.04);
+  box-shadow: var(--glow);
+}
+
+.drop-zone.has-file {
+  border-color: var(--accent);
+  border-style: solid;
+  background: rgba(0,240,192,0.06);
+}
+
+.drop-zone .icon {
+  font-size: 32px;
+  margin-bottom: 12px;
+  opacity: 0.5;
+}
+
+.drop-zone .label {
+  font-size: 14px;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+}
+
+.drop-zone .hint {
+  font-size: 11px;
+  color: #444;
+  font-family: var(--font-mono);
+}
+
+.drop-zone .filename {
+  font-size: 13px;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  margin-top: 8px;
+  word-break: break-all;
+}
+
+/* Config panel */
+.config-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.config-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.config-group label {
+  font-size: 12px;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.config-group select,
+.config-group input {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 10px 14px;
+  color: var(--text);
+  font-family: var(--font-cn);
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.config-group select:focus,
+.config-group input:focus {
+  border-color: var(--border-active);
+  box-shadow: 0 0 0 3px rgba(0,240,192,0.1);
+}
+
+.config-group input::placeholder {
+  color: #444;
+}
+
+.config-group select option {
+  background: var(--surface2);
+}
+
+/* Process button */
+.process-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.btn-process {
+  background: linear-gradient(135deg, #00c8a0, #00a080);
+  border: none;
+  border-radius: 4px;
+  padding: 14px 48px;
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 700;
+  color: #000;
+  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  transition: all 0.3s;
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-process:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 24px rgba(0,240,192,0.3);
+}
+
+.btn-process:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-process .pulse {
+  display: none;
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  border: 2px solid #000;
+  border-top-color: transparent;
+  animation: spin 0.8s linear infinite;
+  margin: 0 auto;
+}
+
+.btn-process.processing .btn-text { display: none; }
+.btn-process.processing .pulse { display: block; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.status-msg {
+  font-size: 13px;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  min-height: 20px;
+}
+
+/* Progress */
+.progress-bar-wrap {
+  width: 100%;
+  height: 4px;
+  background: var(--surface2);
+  border-radius: 2px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.progress-bar-wrap.active { opacity: 1; }
+
+.progress-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  border-radius: 2px;
+  transition: width 0.4s ease;
+}
+
+/* Output */
+.output-area {
+  display: none;
+  gap: 16px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.output-area.active { display: grid; }
+
+.download-card {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  text-align: center;
+}
+
+.download-card .dtype {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+}
+
+.download-card .dsize {
+  font-size: 24px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--accent);
+  margin-bottom: 16px;
+}
+
+.download-card .dsize span { font-size: 14px; color: var(--text-dim); }
+
+.btn-download {
+  display: inline-block;
+  padding: 10px 32px;
+  border: 1px solid var(--border-active);
+  border-radius: 4px;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  transition: all 0.3s;
+}
+
+.btn-download:hover {
+  background: var(--accent);
+  color: #000;
+}
+
+/* Error */
+.error-box {
+  display: none;
+  background: rgba(240,80,96,0.1);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  padding: 16px 20px;
+  color: var(--danger);
+  font-size: 13px;
+  font-family: var(--font-mono);
+}
+
+.error-box.active { display: block; }
+
+/* Responsive */
+@media (max-width: 700px) {
+  header { padding: 16px 20px; }
+  header h1 { font-size: 16px; }
+  main { padding: 24px 16px; }
+  .upload-grid, .config-grid { grid-template-columns: 1fr; }
+  .output-area { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Video<span>2</span>Chinese</h1>
+  <span class="badge">v1.0</span>
+</header>
+
+<main>
+  <!-- Step 1: Upload -->
+  <div class="card">
+    <div class="card-title"><span class="num">1</span> 上传文件</div>
+    <div class="upload-grid">
+      <div class="drop-zone" id="videoZone" onclick="document.getElementById('videoInput').click()">
+        <div class="icon">🎬</div>
+        <div class="label">上传视频</div>
+        <div class="hint">MP4, max 500MB</div>
+        <div class="filename" id="videoName"></div>
+        <input type="file" id="videoInput" accept="video/mp4" hidden>
+      </div>
+      <div class="drop-zone" id="subZone" onclick="document.getElementById('subInput').click()">
+        <div class="icon">📝</div>
+        <div class="label">上传英文字幕</div>
+        <div class="hint">SRT 或 VTT</div>
+        <div class="filename" id="subName"></div>
+        <input type="file" id="subInput" accept=".srt,.vtt,.txt" hidden>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2: Config -->
+  <div class="card">
+    <div class="card-title"><span class="num">2</span> 配置</div>
+    <div class="config-grid">
+      <div class="config-group">
+        <label>翻译接口</label>
+        <select id="apiProvider">
+          <option value="zhipu">智谱 GLM-4-Flash</option>
+          <option value="openai">OpenAI GPT-4o-mini</option>
+        </select>
+      </div>
+      <div class="config-group">
+        <label>API Key</label>
+        <input type="password" id="apiKey" placeholder="输入 API Key">
+      </div>
+      <div class="config-group">
+        <label>配音音色</label>
+        <select id="ttsVoice">
+          <option value="zh-CN-YunxiNeural">云希 (男声)</option>
+          <option value="zh-CN-XiaoxiaoNeural">晓晓 (女声)</option>
+          <option value="zh-CN-YunjianNeural">云健 (男声)</option>
+          <option value="zh-CN-YunyangNeural">云扬 (男声)</option>
+        </select>
+      </div>
+      <div class="config-group">
+        <label>输出格式</label>
+        <select id="outputFormat">
+          <option value="both">中文版 + B站版</option>
+          <option value="bili">仅 B站版</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 3: Process -->
+  <div class="card">
+    <div class="process-area">
+      <button class="btn-process" id="btnProcess" onclick="startProcess()">
+        <span class="btn-text">开始转换</span>
+        <span class="pulse"></span>
+      </button>
+      <div class="status-msg" id="statusMsg">就绪</div>
+      <div class="progress-bar-wrap" id="progressWrap">
+        <div class="progress-bar-fill" id="progressFill"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Error -->
+  <div class="error-box" id="errorBox"></div>
+
+  <!-- Output -->
+  <div class="card">
+    <div class="card-title"><span class="num">✓</span> 输出</div>
+    <div class="output-area" id="outputArea">
+      <div class="download-card">
+        <div class="dtype">中文版 (多音轨)</div>
+        <div class="dsize"><span id="zhSize">0</span> MB</div>
+        <a class="btn-download" id="zhDownload" download>下载</a>
+      </div>
+      <div class="download-card">
+        <div class="dtype">B站版 (硬字幕)</div>
+        <div class="dsize"><span id="biliSize">0</span> MB</div>
+        <a class="btn-download" id="biliDownload" download>下载</a>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+let jobId = null;
+let polling = false;
+
+// ── File upload handlers ──
+const videoInput = document.getElementById('videoInput');
+const subInput = document.getElementById('subInput');
+let videoFile = null;
+let subFile = null;
+
+videoInput.addEventListener('change', e => {
+  if (e.target.files[0]) {
+    videoFile = e.target.files[0];
+    document.getElementById('videoName').textContent = videoFile.name;
+    document.getElementById('videoZone').classList.add('has-file');
+  }
+});
+
+subInput.addEventListener('change', e => {
+  if (e.target.files[0]) {
+    subFile = e.target.files[0];
+    document.getElementById('subName').textContent = subFile.name;
+    document.getElementById('subZone').classList.add('has-file');
+  }
+});
+
+// Drag & drop
+['videoZone', 'subZone'].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('dragover'); });
+  el.addEventListener('dragleave', () => el.classList.remove('dragover'));
+  el.addEventListener('drop', e => {
+    e.preventDefault();
+    el.classList.remove('dragover');
+    const file = e.dataTransfer.files[0];
+    if (!file) return;
+    if (id === 'videoZone' && file.type.startsWith('video/')) {
+      videoFile = file;
+      document.getElementById('videoName').textContent = file.name;
+      document.getElementById('videoZone').classList.add('has-file');
+    } else if (id === 'subZone' && (file.name.endsWith('.srt') || file.name.endsWith('.vtt') || file.name.endsWith('.txt'))) {
+      subFile = file;
+      document.getElementById('subName').textContent = file.name;
+      document.getElementById('subZone').classList.add('has-file');
+    }
+  });
+});
+
+// ── Process ──
+async function startProcess() {
+  if (!videoFile) { setStatus('请先上传视频文件', true); return; }
+  if (!subFile) { setStatus('请先上传英文字幕文件', true); return; }
+  
+  const apiKey = document.getElementById('apiKey').value.trim();
+  if (!apiKey) { setStatus('请输入 API Key', true); return; }
+  
+  const btn = document.getElementById('btnProcess');
+  btn.disabled = true;
+  btn.classList.add('processing');
+  setStatus('上传文件中...');
+  document.getElementById('errorBox').classList.remove('active');
+  document.getElementById('outputArea').classList.remove('active');
+  document.getElementById('progressWrap').classList.add('active');
+  
+  try {
+    const form = new FormData();
+    form.append('video', videoFile);
+    form.append('subtitle', subFile);
+    form.append('api_provider', document.getElementById('apiProvider').value);
+    form.append('api_key', apiKey);
+    form.append('tts_voice', document.getElementById('ttsVoice').value);
+    
+    const resp = await fetch('/api/upload', { method: 'POST', body: form });
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.detail || 'Upload failed');
+    
+    jobId = data.job_id;
+    setStatus('开始处理...');
+    
+    const startResp = await fetch(`/api/start/${jobId}`, { method: 'POST' });
+    const startData = await startResp.json();
+    if (!startResp.ok) throw new Error(startData.detail || 'Start failed');
+    
+    setStatus('处理中...');
+    polling = true;
+    pollStatus();
+  } catch (e) {
+    showError(e.message);
+    btn.disabled = false;
+    btn.classList.remove('processing');
+  }
+}
+
+async function pollStatus() {
+  if (!polling || !jobId) return;
+  
+  try {
+    const resp = await fetch(`/api/status/${jobId}`);
+    const data = await resp.json();
+    
+    if (!resp.ok) {
+      showError('Status check failed');
+      stopPolling();
+      return;
+    }
+    
+    // Update progress
+    const progress = data.total > 0 ? (data.progress / data.total * 100) : 0;
+    document.getElementById('progressFill').style.width = Math.min(progress, 100) + '%';
+    
+    // Status messages
+    const stepLabels = {
+      'parsing': '解析字幕...',
+      'translating': `翻译中 (${data.progress}/${data.total})...`,
+      'translated': `翻译完成 (${data.total} 条)`,
+      'chunked': `分段完成 (${data.total} 组)`,
+      'tts': `生成配音 (${data.progress}/${data.total})...`,
+      'splitting': `对齐音频 (${data.progress}/${data.total})...`,
+      'concat': '合并音频...',
+      'tempo': '调整速度匹配视频...',
+      'vtt': '生成字幕...',
+      'muxed': '合成视频...',
+      'bili': '生成B站版...',
+      'done': '完成！',
+      'error': '处理出错',
+    };
+    setStatus(stepLabels[data.step] || data.step);
+    
+    if (data.status === 'completed') {
+      stopPolling();
+      showOutput(data.result);
+      document.getElementById('progressFill').style.width = '100%';
+      setStatus('✓ 处理完成！');
+      document.getElementById('btnProcess').disabled = false;
+      document.getElementById('btnProcess').classList.remove('processing');
+    } else if (data.status === 'failed') {
+      stopPolling();
+      showError(data.error || '未知错误');
+      document.getElementById('btnProcess').disabled = false;
+      document.getElementById('btnProcess').classList.remove('processing');
+    } else {
+      setTimeout(pollStatus, 800);
+    }
+  } catch (e) {
+    // Retry on network error
+    setTimeout(pollStatus, 2000);
+  }
+}
+
+function stopPolling() {
+  polling = false;
+  jobId = null;
+}
+
+function showOutput(result) {
+  const area = document.getElementById('outputArea');
+  area.classList.add('active');
+  
+  if (result.zh_size) {
+    document.getElementById('zhSize').textContent = (result.zh_size / 1048576).toFixed(1);
+    document.getElementById('zhDownload').href = `/api/download/${jobId}/zh`;
+  }
+  if (result.bili_size) {
+    document.getElementById('biliSize').textContent = (result.bili_size / 1048576).toFixed(1);
+    document.getElementById('biliDownload').href = `/api/download/${jobId}/bili`;
+  }
+}
+
+function setStatus(msg, isError = false) {
+  const el = document.getElementById('statusMsg');
+  el.textContent = msg;
+  el.style.color = isError ? 'var(--danger)' : 'var(--text-dim)';
+}
+
+function showError(msg) {
+  const el = document.getElementById('errorBox');
+  el.textContent = msg;
+  el.classList.add('active');
+  document.getElementById('btnProcess').disabled = false;
+  document.getElementById('btnProcess').classList.remove('processing');
+}
+</script>
+</body>
+</html>
